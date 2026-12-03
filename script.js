@@ -1,65 +1,53 @@
-const messagesEl = document.getElementById('messages');
-const inputEl = document.getElementById('input');
-const sendBtn = document.getElementById('send');
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
 
-let pressTimer;
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
 
-function sendMessage() {
-  const text = inputEl.value.trim();
-  if (!text) return;
+// Раздаем статические файлы из текущей папки
+app.use(express.static(__dirname));
 
-  const msgDiv = document.createElement('div');
-  msgDiv.className = 'message';
+// Хранилище сообщений в оперативной памяти (чтобы новые посетители видели историю)
+let messages = [];
 
-  const time = new Date().toLocaleTimeString('ru-RU', {
-    hour: '2-digit',
-    minute: '2-digit'
+io.on('connection', (socket) => {
+  console.log('Пользователь подключился');
+
+  // Отправляем новому пользователю историю сообщений
+  socket.emit('chat history', messages);
+
+  // Когда пользователь отправляет сообщение
+  socket.on('chat message', (data) => {
+    const msgData = {
+      id: Date.now().toString(),
+      text: data.text,
+      time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    };
+    
+    // Сохраняем в память сервера
+    messages.push(msgData);
+    
+    // Отправляем ВСЕМ пользователям (включая отправителя)
+    io.emit('chat message', msgData);
   });
 
-  msgDiv.innerHTML = `
-    <span class="text">${escapeHtml(text)}</span>
-    <span class="time">${time}</span>
-  `;
-
-  // --- УДАЛЕНИЕ ---
-  // 1. ПКМ на ПК
-  msgDiv.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    deleteMessage(msgDiv);
+  // Когда пользователь удаляет сообщение
+  socket.on('delete message', (msgId) => {
+    // Удаляем из памяти сервера
+    messages = messages.filter(m => m.id !== msgId);
+    // Просим всех пользователей удалить его с экрана
+    io.emit('message deleted', msgId);
   });
 
-  // 2. Долгое нажатие на телефоне
-  msgDiv.addEventListener('touchstart', () => {
-    pressTimer = setTimeout(() => deleteMessage(msgDiv), 500);
-  }, { passive: true });
+  socket.on('disconnect', () => {
+    console.log('Пользователь отключился');
+  });
+});
 
-  msgDiv.addEventListener('touchend', () => clearTimeout(pressTimer));
-  msgDiv.addEventListener('touchmove', () => clearTimeout(pressTimer));
-
-  // Добавляем на страницу
-  messagesEl.appendChild(msgDiv);
-
-  // Очищаем и скроллим
-  inputEl.value = '';
-  inputEl.focus();
-  messagesEl.scrollTop = messagesEl.scrollHeight;
-}
-
-function deleteMessage(element) {
-  element.style.animation = 'popOut 0.15s ease-in forwards';
-  element.addEventListener('animationend', () => element.remove());
-}
-
-function escapeHtml(str) {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-
-sendBtn.addEventListener('click', sendMessage);
-inputEl.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') sendMessage();
+// Запуск сервера
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`Сервер работает на порту ${PORT}`);
 });
