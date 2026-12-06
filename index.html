@@ -285,9 +285,9 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-
+    // ⚠️ ВСТАВЬ СВОЙ КЛЮЧ (sb_publishable_...) СЮДА ⚠️
     const SUPABASE_URL = 'https://fjpjdyrdnzypgqkcswbi.supabase.co';
-    const SUPABASE_ANON_KEY = sb_publishable_4WZm6Me5L6WPIIgVz1hRWw_YO-lxFqz;
+    const SUPABASE_ANON_KEY = 'ВСТАВЬ_СВОЙ_КЛЮЧ_СЮДА';
 
     const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -322,13 +322,15 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
         if (username.length < 3) { err.textContent = 'Никнейм слишком короткий'; return; }
         err.textContent = 'Загрузка...';
         
-        const { data, error } = await supabase.auth.signUp({ email, password: pass });
-        if (error) { err.textContent = error.message; return; }
+        // Передаем никнейм в метаданные (база сама создаст профиль)
+        const { data, error } = await supabase.auth.signUp({ 
+            email, 
+            password: pass,
+            options: { data: { username: username } }
+        });
         
-        if (data.user) {
-            await supabase.from('profiles').insert([{ id: data.user.id, username: username }]);
-            await supabase.auth.signInWithPassword({ email, password: pass });
-        }
+        if (error) { err.textContent = error.message; return; }
+        await supabase.auth.signInWithPassword({ email, password: pass });
     };
 
     document.getElementById('logoutBtn').onclick = async () => { await supabase.auth.signOut(); };
@@ -365,3 +367,118 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
         const filtered = contactsList.filter(c => c.username.toLowerCase().includes(query));
         dialogsEl.innerHTML = '';
         
+        if (!filtered || filtered.length === 0) {
+            dialogsEl.innerHTML = '<div class="empty-list">Пока нет других пользователей.<br>Попроси друга зарегистрироваться!</div>';
+            return;
+        }
+
+        filtered.forEach(user => {
+            const div = document.createElement('div');
+            div.className = 'dialog' + (activeContact?.id === user.id ? ' active' : '');
+            div.innerHTML = `
+                <div class="dialog-avatar" style="background:linear-gradient(135deg,#667eea,#764ba2)">${user.username[0].toUpperCase()}</div>
+                <div class="dialog-body">
+                    <div class="dialog-top"><span class="dialog-name">${user.username}</span></div>
+                    <div class="dialog-preview">Нажмите, чтобы открыть чат</div>
+                </div>
+            `;
+            div.onclick = () => openChat(user);
+            dialogsEl.appendChild(div);
+        });
+    }
+
+    document.getElementById('search').oninput = renderContacts;
+
+    function openChat(user) {
+        activeContact = user;
+        app.classList.add('chat-open');
+        document.getElementById('chatName').textContent = user.username;
+        document.getElementById('chatAvatar').textContent = user.username[0].toUpperCase();
+        document.getElementById('chatAvatar').style.background = 'linear-gradient(135deg,#667eea,#764ba2)';
+        loadMessages();
+    }
+
+    async function loadMessages() {
+        if (messagesSub) messagesSub.unsubscribe();
+        chatEl.innerHTML = 'Загрузка...';
+
+        const { data } = await supabase.from('messages').select('*')
+            .or(`and(sender_id.eq.${currentUser.id},receiver_id.eq.${activeContact.id}),and(sender_id.eq.${activeContact.id},receiver_id.eq.${currentUser.id})`)
+            .order('created_at', { ascending: true });
+
+        chatEl.innerHTML = '';
+        if (!data || data.length === 0) {
+            chatEl.innerHTML = '<div class="empty-state"><p>Напишите первое сообщение</p></div>';
+        } else {
+            data.forEach(msg => {
+                const isMine = msg.sender_id === currentUser.id;
+                const div = document.createElement('div');
+                div.className = 'message ' + (isMine ? 'mine' : 'theirs');
+                const d = new Date(msg.created_at);
+                const time = d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
+                
+                let inner = '';
+                if (msg.type === 'image') inner += `<img class="media-img" src="${msg.content}">`;
+                else if (msg.type === 'video') inner += `<video class="media-video" controls src="${msg.content}"></video>`;
+                else if (msg.type === 'audio') inner += `<audio controls src="${msg.content}"></audio>`;
+                else inner += msg.content;
+                
+                inner += `<span class="time">${time}</span>`;
+                inner += `<button class="delete-msg-btn" onclick="deleteMessage(${msg.id})" title="Удалить">×</button>`;
+                div.innerHTML = inner;
+                chatEl.appendChild(div);
+            });
+            chatEl.scrollTop = chatEl.scrollHeight;
+        }
+
+        messagesSub = supabase.channel('messages')
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
+                if ((payload.new.sender_id === currentUser.id && payload.new.receiver_id === activeContact.id) || 
+                    (payload.new.sender_id === activeContact.id && payload.new.receiver_id === currentUser.id)) {
+                    loadMessages();
+                }
+            }).subscribe();
+    }
+
+    window.deleteMessage = async (id) => {
+        if (!confirm('Удалить это сообщение?')) return;
+        await supabase.from('messages').delete().eq('id', id);
+        loadMessages();
+    };
+
+    async function sendMessage(type = 'text', content = '') {
+        if (!activeContact) return;
+        if (type === 'text') {
+            content = document.getElementById('input').value.trim();
+            if (!content) return;
+        }
+        await supabase.from('messages').insert([{ sender_id: currentUser.id, receiver_id: activeContact.id, content: content, type: type }]);
+        if (type === 'text') { document.getElementById('input').value = ''; }
+    }
+
+    document.getElementById('sendBtn').onclick = () => sendMessage('text');
+    document.getElementById('input').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage('text'); } };
+    document.getElementById('backBtn').onclick = () => { app.classList.remove('chat-open'); };
+
+    document.getElementById('attachBtn').onclick = () => document.getElementById('fileInput').click();
+    document.getElementById('fileInput').onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+            const type = file.type.startsWith('image') ? 'image' : file.type.startsWith('video') ? 'video' : 'audio';
+            sendMessage(type, reader.result);
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+    };
+
+    document.getElementById('clearBtn').onclick = async () => {
+        if (!activeContact) return;
+        if (!confirm('Очистить переписку?')) return;
+        await supabase.from('messages').delete().or(`and(sender_id.eq.${currentUser.id},receiver_id.eq.${activeContact.id}),and(sender_id.eq.${activeContact.id},receiver_id.eq.${currentUser.id})`);
+        loadMessages();
+    };
+</script>
+</body>
+</html>
