@@ -97,12 +97,13 @@
             font-size: 15px;
             font-weight: 600;
             cursor: pointer;
-            transition: transform 0.15s;
+            transition: transform 0.15s, opacity 0.15s;
             margin-bottom: 16px;
         }
 
         .auth-btn:hover { transform: scale(1.02); }
         .auth-btn:active { transform: scale(0.98); }
+        .auth-btn:disabled { opacity: 0.6; cursor: default; transform: none; }
 
         .auth-switch {
             text-align: center;
@@ -870,8 +871,6 @@
             border-radius: 8px;
         }
 
-        /* ===== Адаптив ===== */
-
         @media (max-width: 1024px) {
             .app { max-width: 100%; height: 95vh; height: 95dvh; }
             .sidebar { width: 280px; }
@@ -879,10 +878,7 @@
         }
 
         @media (max-width: 768px) {
-            body {
-                padding: 0;
-                display: block;
-            }
+            body { padding: 0; display: block; }
 
             .app {
                 height: 100vh;
@@ -905,20 +901,12 @@
                 padding: 24px;
             }
 
-            .sidebar {
-                width: 100%;
-                border-right: none;
-            }
-
+            .sidebar { width: 100%; border-right: none; }
             .chat-panel { display: none; }
-
             .app.chat-open .sidebar { display: none; }
             .app.chat-open .chat-panel { display: flex; }
-
             .back-btn { display: flex; }
-
             .message { max-width: 85%; }
-
             .message audio { width: 220px; }
 
             .delete-msg-btn {
@@ -934,11 +922,8 @@
             .chat-header { padding: 10px 14px; gap: 8px; }
             .chat-header .dialog-avatar { width: 38px; height: 38px; font-size: 15px; }
             .chat-info h2 { font-size: 15px; }
-
             .clear-btn { padding: 5px 9px; font-size: 11px; }
-
             .chat { padding: 14px; gap: 10px; }
-
             .input-area { padding: 10px 12px; gap: 8px; }
             .attach-btn, .send-btn { width: 42px; height: 42px; }
             .input-area textarea { min-height: 42px; padding: 10px 12px; }
@@ -957,31 +942,22 @@
         @media (max-width: 480px) {
             .sidebar-header { padding: 14px 14px 10px; }
             .sidebar-top h1 { font-size: 18px; }
-
             .user-badge { max-width: 140px; }
             .user-badge span { font-size: 12px; }
-
             .logout-btn, .admin-btn { font-size: 10px; padding: 5px 8px; }
-
             .search { padding: 9px 12px; font-size: 15px; }
             .add-btn { width: 38px; height: 38px; }
-
             .dialog { padding: 10px; gap: 10px; }
             .dialog-avatar { width: 42px; height: 42px; font-size: 16px; }
             .dialog-name { font-size: 14px; }
             .dialog-preview { font-size: 12px; }
-
             .message { max-width: 90%; font-size: 14px; padding: 10px 13px; }
-
             .message img.media-img { max-height: 240px; }
             .message video.media-video { max-height: 260px; }
             .message audio { width: 100%; min-width: 180px; }
-
             .chat { padding: 12px; }
-
             .empty-state svg { width: 48px; height: 48px; }
             .empty-state p { font-size: 13px; }
-
             .auth-screen { padding: 20px; }
             .auth-screen h1 { font-size: 23px; }
         }
@@ -993,28 +969,16 @@
         }
 
         @media (hover: none) and (pointer: coarse) {
-            .delete-dialog {
-                display: flex;
-                opacity: 0.85;
-            }
-            .delete-msg-btn {
-                display: flex;
-                opacity: 0.9;
-                top: 4px;
-                right: 4px;
-            }
+            .delete-dialog { display: flex; opacity: 0.85; }
+            .delete-msg-btn { display: flex; opacity: 0.9; top: 4px; right: 4px; }
         }
 
         @media (orientation: landscape) and (max-height: 500px) {
-            .auth-screen {
-                max-width: 600px;
-                padding: 20px;
-            }
+            .auth-screen { max-width: 600px; padding: 20px; }
             .auth-screen h1 { font-size: 20px; margin-bottom: 4px; }
             .auth-screen .subtitle { margin-bottom: 16px; }
             .auth-field { margin-bottom: 10px; }
             .auth-btn { padding: 10px; margin-bottom: 10px; }
-
             .chat-header { padding: 8px 16px; }
             .input-area { padding: 8px 14px; }
             .modal { max-height: 95dvh; padding: 16px; }
@@ -1168,6 +1132,8 @@
         let chats = {};
         let contacts = [];
         let activeId = null;
+        let registering = false;
+        let loggingIn = false;
 
         const COLORS = [
             'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
@@ -1203,8 +1169,13 @@
             return String(h);
         }
 
+        function normalizeLogin(name) {
+            return String(name).trim().toLowerCase();
+        }
+
         function isAdmin() {
-            return currentUser === ADMIN_LOGIN;
+            const users = loadUsers();
+            return users[currentUser] && users[currentUser].role === 'admin';
         }
 
         function showScreen(screen) {
@@ -1217,42 +1188,89 @@
         }
 
         function register() {
-            const username = regUsername.value.trim();
+            if (registering) return;
+
+            const usernameRaw = regUsername.value;
+            const username = usernameRaw.trim();
             const pass = regPassword.value;
             const pass2 = regPassword2.value;
             regError.textContent = '';
 
             if (username.length < 3) { regError.textContent = 'Логин должен быть не короче 3 символов'; return; }
+            if (username.length > 32) { regError.textContent = 'Логин не длиннее 32 символов'; return; }
             if (!/^[a-zA-Z0-9_]+$/.test(username)) { regError.textContent = 'Логин: только латиница, цифры и _'; return; }
             if (pass.length < 4) { regError.textContent = 'Пароль должен быть не короче 4 символов'; return; }
             if (pass !== pass2) { regError.textContent = 'Пароли не совпадают'; return; }
 
-            const users = loadUsers();
-            if (users[username.toLowerCase()]) { regError.textContent = 'Такой логин уже занят'; return; }
+            registering = true;
+            registerBtn.disabled = true;
 
-            users[username.toLowerCase()] = { username: username, password: hash(pass), createdAt: Date.now() };
-            saveUsers(users);
-            localStorage.setItem(CHATS_PREFIX + username.toLowerCase(), '{}');
-            localStorage.setItem(CONTACTS_PREFIX + username.toLowerCase(), '[]');
-            startSession(username);
+            try {
+                const key = normalizeLogin(username);
+                const users = loadUsers();
+
+                if (users[key]) {
+                    regError.textContent = 'Такой логин уже занят';
+                    return;
+                }
+
+                users[key] = {
+                    username: username,
+                    password: hash(pass),
+                    createdAt: Date.now(),
+                    role: key === ADMIN_LOGIN ? 'admin' : 'user'
+                };
+                saveUsers(users);
+                localStorage.setItem(CHATS_PREFIX + key, '{}');
+                localStorage.setItem(CONTACTS_PREFIX + key, '[]');
+                startSession(username);
+            } finally {
+                registering = false;
+                registerBtn.disabled = false;
+            }
         }
 
         function login() {
-            const username = loginUsername.value.trim().toLowerCase();
+            if (loggingIn) return;
+
+            const username = normalizeLogin(loginUsername.value);
             const pass = loginPassword.value;
             loginError.textContent = '';
 
             if (!username || !pass) { loginError.textContent = 'Заполните все поля'; return; }
 
-            const users = loadUsers();
-            const user = users[username];
-            if (!user || user.password !== hash(pass)) { loginError.textContent = 'Неверный логин или пароль'; return; }
+            loggingIn = true;
+            loginBtn.disabled = true;
 
-            startSession(user.username);
+            try {
+                const users = loadUsers();
+                const user = users[username];
+                if (!user || user.password !== hash(pass)) {
+                    loginError.textContent = 'Неверный логин или пароль';
+                    return;
+                }
+
+                startSession(user.username);
+            } finally {
+                loggingIn = false;
+                loginBtn.disabled = false;
+            }
         }
 
         function startSession(username) {
-            const key = username.toLowerCase();
+            const key = normalizeLogin(username);
+            const users = loadUsers();
+
+            if (!users[key]) {
+                showScreen('login');
+                return;
+            }
+
+            if (!users[key].role) {
+                users[key].role = key === ADMIN_LOGIN ? 'admin' : 'user';
+                saveUsers(users);
+            }
+
             currentUser = key;
             localStorage.setItem(SESSION_KEY, key);
 
@@ -1262,8 +1280,8 @@
             const rawContacts = localStorage.getItem(CONTACTS_PREFIX + key);
             contacts = rawContacts ? JSON.parse(rawContacts) : [];
 
-            userName.textContent = username;
-            userAvatar.textContent = username[0].toUpperCase();
+            userName.textContent = users[key].username;
+            userAvatar.textContent = users[key].username[0].toUpperCase();
 
             if (isAdmin()) {
                 adminBtn.classList.remove('hidden');
@@ -1754,11 +1772,12 @@
                             return Object.values(ch).reduce((s, arr) => s + arr.length, 0);
                         } catch { return 0; }
                     })();
+                    const isAdminUser = u.role === 'admin';
                     usersHtml += `
                         <div class="admin-user-card">
                             <div class="mini-avatar">${escapeHtml(u.username[0].toUpperCase())}</div>
                             <div class="admin-user-info">
-                                <div class="name">${escapeHtml(u.username)}${key === ADMIN_LOGIN ? ' <span class="admin-badge">ADMIN</span>' : ''}</div>
+                                <div class="name">${escapeHtml(u.username)}${isAdminUser ? ' <span class="admin-badge">ADMIN</span>' : ''}</div>
                                 <div class="meta">Сообщений: ${totalMsg} · с ${new Date(u.createdAt).toLocaleDateString()}</div>
                             </div>
                             ${key !== currentUser ? `<button class="delete-dialog" style="position:static;display:flex;background:#262635;" data-user="${key}" title="Удалить пользователя">×</button>` : ''}
@@ -1814,10 +1833,14 @@
             modal.querySelectorAll('[data-user]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     const target = btn.dataset.user;
-                    if (target === ADMIN_LOGIN) { alert('Нельзя удалить администратора'); return; }
-                    if (!confirm(`Удалить пользователя «${users[target].username}» и все его данные?`)) return;
-                    delete users[target];
-                    saveUsers(users);
+                    const targetUsers = loadUsers();
+                    if (targetUsers[target] && targetUsers[target].role === 'admin') {
+                        alert('Нельзя удалить администратора');
+                        return;
+                    }
+                    if (!confirm(`Удалить пользователя «${targetUsers[target].username}» и все его данные?`)) return;
+                    delete targetUsers[target];
+                    saveUsers(targetUsers);
                     localStorage.removeItem(CHATS_PREFIX + target);
                     localStorage.removeItem(CONTACTS_PREFIX + target);
                     closeModal();
