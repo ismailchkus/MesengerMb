@@ -21,13 +21,10 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
 .auth-btn { width:100%; padding:13px; border:none; border-radius:12px; background:linear-gradient(135deg,#667eea 0%,#764ba2 100%); color:#fff; font-size:15px; font-weight:600; cursor:pointer; transition:transform .15s,opacity .15s; margin-bottom:16px; }
 .auth-btn:hover { transform:scale(1.02); }
 .auth-btn:active { transform:scale(.98); }
-.auth-btn:disabled { opacity:.6; cursor:default; transform:none; }
 .auth-switch { text-align:center; color:#6b6b80; font-size:14px; }
 .auth-switch a { color:#8b9cf7; cursor:pointer; text-decoration:none; font-weight:600; }
 .auth-switch a:hover { text-decoration:underline; }
 .hidden { display:none !important; }
-
-/* Стили для диагностики */
 #debug-box { display:none; position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#ef4444; color:#fff; padding:15px 25px; border-radius:10px; font-weight:bold; z-index:9999; text-align:center; box-shadow:0 10px 30px rgba(0,0,0,0.5); max-width:90%; }
 
 .app { width:100%; max-width:1100px; height:90dvh; max-height:820px; background:#111118; border-radius:20px; display:flex; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.6); border:1px solid #1e1e2a; }
@@ -41,15 +38,7 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
 .admin-badge { background:linear-gradient(135deg,#f59e0b 0%,#ef4444 100%); color:#fff; font-size:10px; font-weight:700; padding:2px 7px; border-radius:6px; margin-left:4px; flex-shrink:0; }
 .logout-btn { background:transparent; border:1px solid #2a2a3a; color:#6b6b80; cursor:pointer; font-size:11px; padding:5px 9px; border-radius:8px; transition:color .2s,border-color .2s; flex-shrink:0; }
 .logout-btn:hover { color:#ef4444; border-color:#ef4444; }
-.admin-btn { background:linear-gradient(135deg,#f59e0b 0%,#ef4444 100%); border:none; color:#fff; cursor:pointer; font-size:11px; font-weight:700; padding:6px 10px; border-radius:8px; flex-shrink:0; transition:opacity .2s; }
-.admin-btn:hover { opacity:.9; }
 .search-row { display:flex; gap:8px; align-items:center; }
-.search { flex:1; min-width:0; background:#0f0f16; border:1px solid #262635; border-radius:12px; padding:10px 14px; color:#fff; font-size:16px; outline:none; transition:border-color .2s; }
-.search:focus { border-color:#667eea; }
-.search::placeholder { color:#4a4a5e; }
-.add-btn { width:40px; height:40px; border-radius:12px; border:1px solid #2a2a3a; background:#1a1a25; color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:background .2s,border-color .2s; }
-.add-btn:hover { background:#262635; border-color:#667eea; }
-.add-btn svg { width:18px; height:18px; stroke:currentColor; }
 .dialogs { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:6px 10px 10px; padding-bottom:max(10px,env(safe-area-inset-bottom)); }
 .dialogs::-webkit-scrollbar { width:5px; }
 .dialogs::-webkit-scrollbar-thumb { background:#2a2a3a; border-radius:3px; }
@@ -115,8 +104,6 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
 </style>
 </head>
 <body>
-
-<!-- Блок для вывода ошибок на экран -->
 <div id="debug-box"></div>
 
 <div class="auth-screen" id="loginScreen">
@@ -147,7 +134,7 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
         <input type="email" id="regEmail" placeholder="your@email.com">
     </div>
     <div class="auth-field">
-        <label>Пароль</label>
+        <label>Пароль (мин. 6 символов)</label>
         <input type="password" id="regPassword" placeholder="Придумайте пароль">
     </div>
     <div class="auth-error" id="regError"></div>
@@ -201,18 +188,16 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-    // --- ВСТАВЬ СВОЙ КЛЮЧ СЮДА ---
+    // ⚠️ ВСТАВЬ СВОЙ КЛЮЧ СЮДА (между кавычками) ⚠️
     const SUPABASE_URL = 'https://fjpjdyrdnzypgqkcswbi.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_4WZm6Me5L6WPIIgVz1hRWw_YO-lxFqz';
 
-    // --- ДИАГНОСТИКА ---
     const debugBox = document.getElementById('debug-box');
     function showError(msg) {
         debugBox.style.display = 'block';
         debugBox.textContent = msg;
     }
 
-    // 1. Сначала подключаем кнопки интерфейса (чтобы они работали, даже если база не подключилась)
     document.getElementById('gotoRegister').onclick = () => { 
         document.getElementById('loginScreen').classList.add('hidden'); 
         document.getElementById('registerScreen').classList.remove('hidden'); 
@@ -222,11 +207,10 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
         document.getElementById('loginScreen').classList.remove('hidden'); 
     };
 
-    // 2. Проверяем ключ и подключаем базу
     let supabase;
     try {
-        if (SUPABASE_ANON_KEY === 'ВСТАВЬ_СВОЙ_КЛЮЧ_СЮДА' || !SUPABASE_ANON_KEY) {
-            showError("ОШИБКА: Вы не вставили ключ Supabase в код! (Строка 318)");
+        if (SUPABASE_ANON_KEY === 'ВСТАВЬ_СВОЙ_КЛЮЧ_СЮДА' || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.length < 10) {
+            showError("ОШИБКА: Вы не вставили ключ Supabase в код!");
         } else {
             supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
         }
@@ -239,9 +223,8 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
     let messagesSub = null;
     let contactsList = [];
 
-    // --- КНОПКИ БАЗЫ ДАННЫХ ---
     document.getElementById('loginBtn').onclick = async () => {
-        if(!supabase) return showError("Нет подключения к базе!");
+        if(!supabase) return;
         const email = document.getElementById('loginEmail').value;
         const pass = document.getElementById('loginPassword').value;
         const err = document.getElementById('loginError');
@@ -251,16 +234,21 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
     };
 
     document.getElementById('registerBtn').onclick = async () => {
-        if(!supabase) return showError("Нет подключения к базе!");
+        if(!supabase) return;
         const username = document.getElementById('regUsername').value.trim();
         const email = document.getElementById('regEmail').value;
         const pass = document.getElementById('regPassword').value;
         const err = document.getElementById('regError');
+        
         if (username.length < 3) { err.textContent = 'Никнейм слишком короткий'; return; }
+        if (pass.length < 6) { err.textContent = 'Пароль должен быть от 6 символов'; return; }
+        
         err.textContent = 'Загрузка...';
         
         const { data, error } = await supabase.auth.signUp({ 
-            email, password: pass, options: { data: { username: username } }
+            email, 
+            password: pass,
+            options: { data: { username: username } }
         });
         
         if (error) { err.textContent = error.message; return; }
@@ -269,7 +257,6 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
 
     document.getElementById('logoutBtn').onclick = async () => { if(supabase) await supabase.auth.signOut(); };
 
-    // --- ОСТАЛЬНАЯ ЛОГИКА ---
     if (supabase) {
         supabase.auth.onAuthStateChange(async (event, session) => {
             if (session) {
@@ -278,8 +265,11 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
                 document.getElementById('registerScreen').classList.add('hidden'); 
                 document.getElementById('app').classList.remove('hidden');
                 
-                const { data } = await supabase.from('profiles').select('*').eq('id', currentUser.id).single();
-                if (data) {
+                const { data, error } = await supabase.from('profiles').select('*').eq('id', currentUser.id).single();
+                
+                if (error) {
+                    showError("Ошибка: Профиль не найден в базе! Убедитесь, что вы применили SQL-код.");
+                } else if (data) {
                     document.getElementById('userName').textContent = data.username;
                     document.getElementById('userAvatar').textContent = data.username[0].toUpperCase();
                     if (data.username.toLowerCase() === 'ismailechka') {
@@ -350,10 +340,12 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
                 const isMine = msg.sender_id === currentUser.id;
                 const div = document.createElement('div');
                 div.className = 'message ' + (isMine ? 'mine' : 'theirs');
-                let inner = msg.content;
+                
+                let inner = '';
                 if (msg.type === 'image') inner = `<img class="media-img" src="${msg.content}">`;
                 else if (msg.type === 'video') inner = `<video class="media-video" controls src="${msg.content}"></video>`;
                 else if (msg.type === 'audio') inner = `<audio controls src="${msg.content}"></audio>`;
+                else inner = msg.content;
                 
                 inner += `<button class="delete-msg-btn" onclick="deleteMessage(${msg.id})">×</button>`;
                 div.innerHTML = inner;
