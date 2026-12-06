@@ -146,12 +146,7 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
 .image-viewer { position:fixed; inset:0; background:rgba(0,0,0,.92); display:flex; align-items:center; justify-content:center; z-index:200; cursor:zoom-out; padding:20px; }
 .image-viewer img { max-width:100%; max-height:100%; border-radius:8px; }
 
-@media (max-width:1024px) {
-    .app { max-width:100%; height:95dvh; }
-    .sidebar { width:280px; }
-    .message { max-width:80%; }
-}
-
+@media (max-width:1024px) { .app { max-width:100%; height:95dvh; } .sidebar { width:280px; } .message { max-width:80%; } }
 @media (max-width:768px) {
     body { padding:0; display:block; }
     .app { height:100dvh; max-height:none; border-radius:0; border:none; max-width:none; }
@@ -175,7 +170,6 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
     .modal-overlay { padding:12px; align-items:flex-end; }
     .modal { border-radius:18px 18px 0 0; max-width:100%; max-height:90dvh; padding:20px; }
 }
-
 @media (max-width:480px) {
     .sidebar-header { padding:14px 14px 10px; }
     .sidebar-top h1 { font-size:18px; }
@@ -283,7 +277,7 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
                 <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
             </button>
         </div>
-    </main> 
+    </main>
 </div>
 
 <input type="file" id="fileInput" accept="image/*,video/*,audio/*" style="display:none">
@@ -291,9 +285,9 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-    sb_publishable_4WZm6Me5L6WPIIgVz1hRWw_YO-lxFqz
+
     const SUPABASE_URL = 'https://fjpjdyrdnzypgqkcswbi.supabase.co';
-    const SUPABASE_ANON_KEY = 'ВСТАВЬ_КЛЮЧ_СЮДА';
+    const SUPABASE_ANON_KEY = sb_publishable_4WZm6Me5L6WPIIgVz1hRWw_YO-lxFqz;
 
     const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -371,118 +365,3 @@ body { background:#0a0a0f; display:flex; justify-content:center; align-items:cen
         const filtered = contactsList.filter(c => c.username.toLowerCase().includes(query));
         dialogsEl.innerHTML = '';
         
-        if (!filtered || filtered.length === 0) {
-            dialogsEl.innerHTML = '<div class="empty-list">Пока нет других пользователей.<br>Попроси друга зарегистрироваться!</div>';
-            return;
-        }
-
-        filtered.forEach(user => {
-            const div = document.createElement('div');
-            div.className = 'dialog' + (activeContact?.id === user.id ? ' active' : '');
-            div.innerHTML = `
-                <div class="dialog-avatar" style="background:linear-gradient(135deg,#667eea,#764ba2)">${user.username[0].toUpperCase()}</div>
-                <div class="dialog-body">
-                    <div class="dialog-top"><span class="dialog-name">${user.username}</span></div>
-                    <div class="dialog-preview">Нажмите, чтобы открыть чат</div>
-                </div>
-            `;
-            div.onclick = () => openChat(user);
-            dialogsEl.appendChild(div);
-        });
-    }
-
-    document.getElementById('search').oninput = renderContacts;
-
-    function openChat(user) {
-        activeContact = user;
-        app.classList.add('chat-open');
-        document.getElementById('chatName').textContent = user.username;
-        document.getElementById('chatAvatar').textContent = user.username[0].toUpperCase();
-        document.getElementById('chatAvatar').style.background = 'linear-gradient(135deg,#667eea,#764ba2)';
-        loadMessages();
-    }
-
-    async function loadMessages() {
-        if (messagesSub) messagesSub.unsubscribe();
-        chatEl.innerHTML = 'Загрузка...';
-
-        const { data } = await supabase.from('messages').select('*')
-            .or(`and(sender_id.eq.${currentUser.id},receiver_id.eq.${activeContact.id}),and(sender_id.eq.${activeContact.id},receiver_id.eq.${currentUser.id})`)
-            .order('created_at', { ascending: true });
-
-        chatEl.innerHTML = '';
-        if (!data || data.length === 0) {
-            chatEl.innerHTML = '<div class="empty-state"><p>Напишите первое сообщение</p></div>';
-        } else {
-            data.forEach(msg => {
-                const isMine = msg.sender_id === currentUser.id;
-                const div = document.createElement('div');
-                div.className = 'message ' + (isMine ? 'mine' : 'theirs');
-                const d = new Date(msg.created_at);
-                const time = d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
-                
-                let inner = '';
-                if (msg.type === 'image') inner += `<img class="media-img" src="${msg.content}">`;
-                else if (msg.type === 'video') inner += `<video class="media-video" controls src="${msg.content}"></video>`;
-                else if (msg.type === 'audio') inner += `<audio controls src="${msg.content}"></audio>`;
-                else inner += msg.content;
-                
-                inner += `<span class="time">${time}</span>`;
-                inner += `<button class="delete-msg-btn" onclick="deleteMessage(${msg.id})" title="Удалить">×</button>`;
-                div.innerHTML = inner;
-                chatEl.appendChild(div);
-            });
-            chatEl.scrollTop = chatEl.scrollHeight;
-        }
-
-        messagesSub = supabase.channel('messages')
-            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
-                if ((payload.new.sender_id === currentUser.id && payload.new.receiver_id === activeContact.id) || 
-                    (payload.new.sender_id === activeContact.id && payload.new.receiver_id === currentUser.id)) {
-                    loadMessages();
-                }
-            }).subscribe();
-    }
-
-    window.deleteMessage = async (id) => {
-        if (!confirm('Удалить это сообщение?')) return;
-        await supabase.from('messages').delete().eq('id', id);
-        loadMessages();
-    };
-
-    async function sendMessage(type = 'text', content = '') {
-        if (!activeContact) return;
-        if (type === 'text') {
-            content = document.getElementById('input').value.trim();
-            if (!content) return;
-        }
-        await supabase.from('messages').insert([{ sender_id: currentUser.id, receiver_id: activeContact.id, content: content, type: type }]);
-        if (type === 'text') { document.getElementById('input').value = ''; }
-    }
-
-    document.getElementById('sendBtn').onclick = () => sendMessage('text');
-    document.getElementById('input').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage('text'); } };
-    document.getElementById('backBtn').onclick = () => { app.classList.remove('chat-open'); };
-
-    document.getElementById('attachBtn').onclick = () => document.getElementById('fileInput').click();
-    document.getElementById('fileInput').onchange = (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-            const type = file.type.startsWith('image') ? 'image' : file.type.startsWith('video') ? 'video' : 'audio';
-            sendMessage(type, reader.result);
-        };
-        reader.readAsDataURL(file);
-        e.target.value = '';
-    };
-
-    document.getElementById('clearBtn').onclick = async () => {
-        if (!activeContact) return;
-        if (!confirm('Очистить переписку?')) return;
-        await supabase.from('messages').delete().or(`and(sender_id.eq.${currentUser.id},receiver_id.eq.${activeContact.id}),and(sender_id.eq.${activeContact.id},receiver_id.eq.${currentUser.id})`);
-        loadMessages();
-    };
-</script>
-</body>
-</html>
